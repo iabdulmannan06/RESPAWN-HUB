@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Owner Dashboard | Respawn Hub</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div class="bg-shapes" id="bg-shapes" aria-hidden="true"></div>
+    <header class="navbar">
+        <div class="container nav-inner">
+            <a href="index.html" class="logo">Respawn<span>Hub</span></a>
+            <div class="row-actions">
+                <span class="user-chip" id="owner-who"></span>
+                <button class="btn btn-ghost btn-sm" id="owner-logout">Log out</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="container app-main owner-dashboard" id="owner-app">
+        <section class="owner-hero glass">
+            <div class="owner-hero-copy">
+                <span class="owner-eyebrow"><span class="owner-live-dot"></span> ARENA OPERATIONS</span>
+                <h1>Owner dashboard</h1>
+                <p>Your arena activity, consoles, and bookings at a glance.</p>
+                <div class="owner-hero-meta">
+                    <span class="owner-health"><span></span> Operations overview</span>
+                    <span id="owner-today"></span>
+                </div>
+            </div>
+            <div class="owner-hero-actions">
+                <button class="btn btn-outline" type="button" id="owner-refresh">Refresh data</button>
+                <a class="btn btn-primary" href="#owner-inventory">Manage consoles</a>
+            </div>
+        </section>
+
+        <section class="glass panel owner-panel owner-setup" id="owner-arena-setup" hidden>
+            <div class="owner-panel-header">
+                <div>
+                    <span class="owner-eyebrow">GET STARTED</span>
+                    <h2>Create your arena</h2>
+                    <p>Choose either your current location or a location from Google Maps. Both update the same arena pin, and location is saved once rather than tracked continuously.</p>
+                </div>
+            </div>
+            <form id="owner-arena-form" class="inline-form owner-setup-form">
+                <div class="field">
+                    <label for="owner-arena-name">Arena name</label>
+                    <input id="owner-arena-name" name="name" maxlength="100" placeholder="Your arena name" required>
+                </div>
+                <div class="field">
+                    <label for="owner-arena-address">Street address</label>
+                    <input id="owner-arena-address" name="address" maxlength="200" placeholder="Street, block, or landmark" required>
+                </div>
+                <div class="field owner-location-field">
+                    <span class="field-label">Venue location (choose one)</span>
+                    <div class="owner-location-options">
+                        <button class="btn btn-outline" id="owner-location-btn" type="button">Use current location</button>
+                        <a class="btn btn-outline" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer">Open Google Maps</a>
+                    </div>
+                    <label class="sr-only" for="owner-map-link">Google Maps link or coordinates</label>
+                    <div class="owner-map-input-row">
+                        <input id="owner-map-link" type="text" maxlength="1000" placeholder="Paste a Google Maps link or latitude, longitude">
+                        <button class="btn btn-outline" id="owner-use-map" type="button">Use map location</button>
+                    </div>
+                    <span class="field-hint">Short Maps links may omit coordinates; paste a full link with coordinates or a latitude, longitude pair.</span>
+                    <span class="field-hint" id="owner-location-status" role="status" aria-live="polite">Location not captured.</span>
+                    <input id="owner-lat" name="latitude" type="hidden">
+                    <input id="owner-lng" name="longitude" type="hidden">
+                </div>
+                <button class="btn btn-primary" id="owner-create-arena" type="submit" disabled>Create arena</button>
+            </form>
+            <p class="msg owner-message" id="owner-setup-msg" role="alert" aria-live="polite"></p>
+        </section>
+
+        <section class="glass panel owner-panel owner-profile" id="owner-arena-profile" hidden>
+            <div class="owner-panel-header">
+                <div>
+                    <span class="owner-eyebrow">ARENA PROFILE</span>
+                    <h2 id="owner-profile-name">Your arena</h2>
+                    <p id="owner-profile-area"></p>
+                </div>
+                <button class="btn btn-outline" id="owner-profile-edit-toggle" type="button" aria-expanded="false">Edit arena details</button>
+            </div>
+            <div class="owner-profile-summary">
+                <div>
+                    <span class="owner-eyebrow">VENUE ADDRESS</span>
+                    <p id="owner-profile-address"></p>
+                </div>
+                <div>
+                    <span class="owner-eyebrow">MAP PIN</span>
+                    <a id="owner-profile-view-map" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer">View on Google Maps</a>
+                </div>
+            </div>
+            <form id="owner-profile-form" class="inline-form owner-profile-form owner-setup-form" hidden>
+                <div class="field">
+                    <label for="owner-profile-name-input">Arena name</label>
+                    <input id="owner-profile-name-input" name="name" maxlength="100" required>
+                </div>
+                <div class="field">
+                    <label for="owner-profile-address-input">Street address</label>
+                    <input id="owner-profile-address-input" name="address" maxlength="200" required>
+                </div>
+                <div class="field owner-location-field">
+                    <span class="field-label">Venue location (choose one)</span>
+                    <div class="owner-location-options">
+                        <button class="btn btn-outline" id="owner-profile-location-btn" type="button">Use current location</button>
+                        <a class="btn btn-outline" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer">Open Google Maps</a>
+                    </div>
+                    <label class="sr-only" for="owner-profile-map-input">Google Maps link or coordinates</label>
+                    <div class="owner-map-input-row">
+                        <input id="owner-profile-map-input" type="text" maxlength="1000" placeholder="Paste a Google Maps link or latitude, longitude">
+                        <button class="btn btn-outline" id="owner-profile-use-map" type="button">Use map location</button>
+                    </div>
+                    <span class="field-hint">Short Maps links may omit coordinates; paste a full link with coordinates or a latitude, longitude pair.</span>
+                    <span class="field-hint" id="owner-profile-location-status" role="status" aria-live="polite"></span>
+                    <input id="owner-profile-lat" name="latitude" type="hidden">
+                    <input id="owner-profile-lng" name="longitude" type="hidden">
+                </div>
+                <div class="owner-profile-actions">
+                    <button class="btn btn-primary" id="owner-profile-save" type="submit">Save changes</button>
+                    <button class="btn btn-ghost" id="owner-profile-cancel" type="button">Cancel</button>
+                </div>
+            </form>
+            <p class="msg owner-message" id="owner-profile-msg" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="owner-overview" id="owner-overview" aria-labelledby="owner-overview-title" hidden>
+            <div class="owner-section-heading">
+                <div>
+                    <span class="owner-eyebrow">LIVE SNAPSHOT</span>
+                    <h2 id="owner-overview-title">Your operations</h2>
+                </div>
+                <span class="owner-updated" id="owner-updated">Updating overview…</span>
+            </div>
+            <div class="stats owner-stats" id="stats" aria-live="polite"></div>
+        </section>
+
+        <section class="glass panel owner-panel" id="owner-inventory" hidden>
+            <div class="owner-panel-header">
+                <div>
+                    <span class="owner-eyebrow">FLEET MANAGEMENT</span>
+                    <h2>Console inventory</h2>
+                    <p>Keep track of active setups and maintenance.</p>
+                </div>
+                <details class="owner-add-details" id="owner-add-details">
+                    <summary class="btn btn-primary">+ Add console</summary>
+                    <form id="add-console" class="inline-form owner-add-form">
+                        <div class="field">
+                            <label for="cname">Console name</label>
+                            <input id="cname" name="cname" maxlength="40" placeholder="PS5 #2" required>
+                        </div>
+                        <div class="field">
+                            <label for="ctype">Platform</label>
+                            <input id="ctype" name="ctype" maxlength="40" placeholder="PlayStation 5" required>
+                        </div>
+                        <button class="btn btn-primary" type="submit">Save console</button>
+                    </form>
+                </details>
+            </div>
+            <p class="msg owner-message" id="owner-msg" role="status" aria-live="polite"></p>
+            <div class="owner-arena-list" id="console-list"></div>
+        </section>
+
+        <section class="glass panel owner-panel owner-booking-panel" id="owner-bookings" hidden>
+            <div class="owner-panel-header">
+                <div>
+                    <span class="owner-eyebrow">SCHEDULE</span>
+                    <h2>Bookings</h2>
+                    <p>Review reservations and manage your upcoming sessions.</p>
+                </div>
+                <div class="owner-view-switch" role="group" aria-label="Booking view">
+                    <button class="owner-view-button active" type="button" data-booking-view="list" aria-pressed="true">List</button>
+                    <button class="owner-view-button" type="button" data-booking-view="calendar" aria-pressed="false">7-day view</button>
+                </div>
+            </div>
+            <div class="owner-booking-toolbar">
+                <div class="toolbar">
+                    <label class="sr-only" for="f-date">Filter bookings by date</label>
+                    <input type="date" id="f-date" aria-label="Filter bookings by date">
+                    <label class="sr-only" for="f-status">Filter bookings by status</label>
+                    <select id="f-status">
+                        <option value="">All statuses</option>
+                        <option value="confirmed">Confirmed</option>
+                        <option value="cancelled">Cancelled</option>
+                    </select>
+                    <button class="btn btn-ghost btn-sm" id="f-clear" type="button">Clear filters</button>
+                </div>
+                <span class="owner-updated" id="booking-count"></span>
+            </div>
+            <div class="owner-calendar" id="booking-calendar" hidden></div>
+            <div class="table-wrap owner-booking-table" id="booking-list"></div>
+        </section>
+    </main>
+
+    <script src="core.js"></script>
+    <script src="script.js"></script>
+
+
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+    <script src="bg-shapes.js"></script>
+</body>
+
+</html>

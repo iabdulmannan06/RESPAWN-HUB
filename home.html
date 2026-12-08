@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Find Arenas | Respawn Hub</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div class="bg-shapes" id="bg-shapes" aria-hidden="true"></div>
+    <header class="navbar">
+        <div class="container nav-inner">
+            <a href="index.html" class="logo">Respawn<span>Hub</span></a>
+            <div class="row-actions">
+                <span class="user-chip" id="who"></span>
+                <button class="btn btn-ghost btn-sm profile-open-button" id="profile-open" type="button" aria-expanded="false">
+                    <img class="profile-nav-avatar" id="profile-nav-avatar" alt="" hidden>
+                    <span class="profile-nav-initials" id="profile-nav-initials" aria-hidden="true"></span>
+                    My profile
+                </button>
+                <button class="btn btn-ghost btn-sm" id="logout">Log out</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="container app-main" id="booking-app">
+        <section class="glass panel player-profile" id="profile-panel" aria-labelledby="profile-title" hidden>
+            <div class="player-profile-header">
+                <div>
+                    <span class="section-label">PLAYER ACCOUNT</span>
+                    <h2 id="profile-title">My profile</h2>
+                    <p>Manage your account details and sign-in security.</p>
+                </div>
+                <button class="btn btn-ghost btn-sm" id="profile-close" type="button">Close</button>
+            </div>
+            <form id="profile-form">
+                <div class="profile-avatar-editor">
+                    <div class="profile-avatar-preview">
+                        <img id="profile-avatar-preview" alt="" hidden>
+                        <span id="profile-avatar-fallback" aria-hidden="true"></span>
+                    </div>
+                    <div class="profile-avatar-controls">
+                        <label for="profile-picture">Profile picture</label>
+                        <input id="profile-picture" type="file" accept="image/jpeg,image/png,image/webp">
+                        <span class="field-hint">JPEG, PNG, or WebP. Images are resized before saving.</span>
+                        <button class="btn btn-ghost btn-sm" id="profile-avatar-remove" type="button">Remove photo</button>
+                    </div>
+                </div>
+                <div class="profile-fields">
+                    <div class="field">
+                        <label for="profile-name">Display name</label>
+                        <input id="profile-name" name="name" maxlength="40" required>
+                    </div>
+                    <div class="field">
+                        <label for="profile-email">Verified email</label>
+                        <input id="profile-email" type="email" readonly>
+                        <span class="field-hint">Email changes require a separate verification step.</span>
+                    </div>
+                    <div class="field">
+                        <label for="profile-area">Preferred area</label>
+                        <select id="profile-area" name="area" required></select>
+                    </div>
+                    <div class="field">
+                        <span class="profile-field-label">Member since</span>
+                        <span id="profile-joined" class="profile-joined"></span>
+                    </div>
+                </div>
+                <div class="profile-form-actions">
+                    <button class="btn btn-primary" type="submit">Save profile</button>
+                </div>
+                <p class="msg" id="profile-message" role="status" aria-live="polite"></p>
+            </form>
+
+            <details class="profile-security">
+                <summary>Change password</summary>
+                <form id="profile-password-form">
+                    <div class="profile-fields">
+                        <div class="field">
+                            <label for="profile-current-password">Current password</label>
+                            <input id="profile-current-password" name="current_password" type="password" autocomplete="current-password" required>
+                        </div>
+                        <div class="field">
+                            <label for="profile-new-password">New password</label>
+                            <input id="profile-new-password" name="new_password" type="password" minlength="8" autocomplete="new-password" required>
+                            <span class="field-hint">Use upper and lower case letters plus a number.</span>
+                        </div>
+                        <div class="field">
+                            <label for="profile-confirm-password">Confirm new password</label>
+                            <input id="profile-confirm-password" name="confirm_password" type="password" minlength="8" autocomplete="new-password" required>
+                        </div>
+                    </div>
+                    <div class="profile-form-actions">
+                        <button class="btn btn-outline" type="submit">Update password</button>
+                    </div>
+                    <p class="msg" id="profile-password-message" role="status" aria-live="polite"></p>
+                </form>
+            </details>
+        </section>
+
+        <!-- ================= OFFERS BAR ================= -->
+        <section class="offer-bar glass" id="offer-bar" aria-label="Current offers">
+            <div class="offer-head">
+                <span class="offer-label"><span class="live-dot"></span>Offers near you</span>
+                <div class="offer-controls">
+                    <button class="offer-nav" id="offer-prev" aria-label="Previous offer">&lsaquo;</button>
+                    <button class="offer-nav" id="offer-next" aria-label="Next offer">&rsaquo;</button>
+                </div>
+            </div>
+            <div class="offer-track" id="offer-track"></div>
+            <div class="offer-dots" id="offer-dots"></div>
+            <div class="offer-progress"><span></span></div>
+        </section>
+
+        <div class="page-head">
+            <div>
+                <span class="section-label">Player dashboard</span>
+                <h1>Find your next session</h1>
+                <p id="near-label"></p>
+            </div>
+        </div>
+
+        <div class="app-split">
+            <section>
+                <div class="player-location-controls">
+                    <button class="btn btn-outline btn-sm" id="player-location-btn" type="button">Use my location</button>
+                    <p class="msg" id="player-location-status" role="status" aria-live="polite"></p>
+                    <p class="field-hint">Your location stays on this device for distance sorting. Opening directions may share it with Google Maps.</p>
+                </div>
+                <div class="arena-list" id="arena-list"></div>
+                <section class="glass arena-map-card" aria-label="Arena map">
+                    <div class="arena-map-heading">
+                        <div>
+                            <span class="section-label">ARENA LOCATION</span>
+                            <h2 id="arena-map-title">Nearby arena map</h2>
+                        </div>
+                        <a class="btn btn-ghost btn-sm" id="arena-map-open" target="_blank" rel="noopener noreferrer" hidden>Open in Google Maps</a>
+                    </div>
+                    <iframe id="arena-map" title="Map showing the nearest arena" loading="lazy" referrerpolicy="no-referrer" hidden></iframe>
+                </section>
+            </section>
+            <section class="glass panel" id="panel"></section>
+        </div>
+
+        <section class="glass panel">
+            <h2>My bookings</h2>
+            <div class="table-wrap" id="my-bookings"></div>
+        </section>
+    </main>
+
+    <script src="core.js"></script>
+    <script src="script.js"></script>
+
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+    <script src="bg-shapes.js"></script>
+</body>
+
+</html>
