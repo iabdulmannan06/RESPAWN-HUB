@@ -4,3 +4,4 @@ __pycache__/
 backend/.env
 backend/*.db
 .pytest_cache/
+git push -u origin main
