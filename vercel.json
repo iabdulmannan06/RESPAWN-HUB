@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "backend/main.py": {
+      "includeFiles": "{index.html,login.html,home.html,owner.html,auth.js,core.js,script.js,style.css,bg-shapes.js}"
+    }
+  }
+}

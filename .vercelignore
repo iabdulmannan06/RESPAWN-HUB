@@ -1,0 +1,9 @@
+.git/
+.venv/
+.pytest_cache/
+__pycache__/
+backend/.env
+backend/*.db
+.env
+.env.local
+.neon

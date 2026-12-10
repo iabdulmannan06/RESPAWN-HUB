@@ -2,16 +2,18 @@
 
 The API uses FastAPI and SQLAlchemy. It supports MySQL and PostgreSQL for deployment, and SQLite for local development. It creates the tables and seeds the sample arenas and consoles when it starts.
 
-## Free demo deployment (Render + Neon)
+## Free demo deployment (Vercel Hobby + Neon)
 
-The root `render.yaml` configures Render to deploy the FastAPI app and serve the frontend from the same public HTTPS URL. Neon provides the PostgreSQL database.
+Vercel supports this FastAPI app through its Python runtime. The root `pyproject.toml` selects `backend.main:app`, `requirements.txt` includes the backend dependencies, and `vercel.json` packages the frontend files served by FastAPI.
 
-1. Push the project to a GitHub repository. Keep `backend/.env` out of Git; it is ignored by `.gitignore`.
-2. Create a PostgreSQL project at [Neon](https://neon.com/) and copy its connection string.
-3. In [Render](https://render.com/), create a Blueprint from that GitHub repository. Render reads `render.yaml` and prompts for `DATABASE_URL` and the EmailJS environment values. Paste the Neon connection string into `DATABASE_URL`; the app accepts standard `postgresql://` and `postgres://` URLs. Render generates `JWT_SECRET_KEY`.
-4. Deploy, then open the Render service URL. Check `/api/health` to confirm that the app can reach the database.
+Vercel Hobby is free for personal or non-commercial projects only. It has monthly usage limits, and deployments may be paused if those limits are exceeded; check Vercel's current terms and limits before using it.
 
-Do not use Render's free Postgres for long-lived booking data: its free databases expire after 30 days. Render's free web service sleeps after 15 minutes without traffic and can take about a minute to wake. Neon's free database has a 1 GB limit and scales down when idle. These limits make the combination suitable for a demo, not production.
+1. Push the project to GitHub and import the repository into [Vercel](https://vercel.com/).
+2. In the Vercel project settings, add `DATABASE_URL` using the Neon pooled connection string. Add `JWT_SECRET_KEY` with a random value of at least 32 characters, plus `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, and `EMAILJS_PRIVATE_KEY` for OTP email delivery.
+3. Keep all credentials in the host's environment settings, not in Git. Local secrets belong in `backend/.env`, which is ignored by `.gitignore`.
+4. Deploy and open `/api/health` on the Vercel URL to verify the database connection.
+
+Neon's free database has a 1 GB limit and scales down when idle. These limits make this setup suitable for a personal demo, not production. The root `render.yaml` remains available as an alternative deployment configuration.
 
 ## Setup on Windows
 
