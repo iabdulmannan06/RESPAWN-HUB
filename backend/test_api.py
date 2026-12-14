@@ -12,6 +12,7 @@ from backend.main import (
     create_app,
     migrate_owner_arena_schema,
     migrate_user_avatar_schema,
+    migrate_user_phone_schema,
     migrate_user_token_version_schema,
     normalize_database_url,
 )
@@ -36,6 +37,7 @@ def register_user(client: TestClient, sent_codes: list[str], email: str, role: s
         json={
             "name": "Test Gamer",
             "email": email,
+            "phone": "+923001234567",
             "password": "SecurePass123",
             "role": role,
             "area": "Gulberg" if role == "player" else None,
@@ -105,6 +107,171 @@ def test_registration_verification_and_protected_profile(api):
     assert profile.json()["role"] == "player"
     assert profile.json()["avatar_data"] is None
     assert profile.json()["created_at"]
+
+
+@pytest.mark.parametrize("phone", ["03001234567", "+92-300-12", "++923001234567", "+1234567"])
+def test_registration_rejects_invalid_phone_numbers(api, phone):
+    client, _ = api
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Test Gamer",
+            "email": "invalid-phone@example.test",
+            "phone": phone,
+            "password": "SecurePass123",
+            "role": "player",
+            "area": "Gulberg",
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_registration_requires_phone_number(api):
+    client, _ = api
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Test Gamer",
+            "email": "missing-phone@example.test",
+            "password": "SecurePass123",
+            "role": "player",
+            "area": "Gulberg",
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_registration_sends_whatsapp_otp_with_waha_chat_id_and_api_key():
+    settings = Settings(
+        whatsapp_otp_enabled=True,
+        waha_base_url="https://waha.example/",
+        waha_api_key="test-waha-key",
+        waha_session="test-session",
+    )
+    upstream = httpx.Response(
+        200,
+        request=httpx.Request("POST", "https://waha.example/api/sendText"),
+    )
+    sent_codes: list[str] = []
+    with patch("backend.main.Settings", return_value=settings), patch(
+        "backend.main.httpx.post", return_value=upstream
+    ) as waha_request:
+        app = create_app(
+            database_url="sqlite://",
+            jwt_secret_key="test-signing-key-with-at-least-thirty-two-characters",
+            email_sender=lambda _email, _name, code: sent_codes.append(code),
+        )
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/auth/register",
+                json={
+                    "name": "Test Gamer",
+                    "email": "waha@example.test",
+                    "phone": "+92 300-123 4567",
+                    "password": "SecurePass123",
+                    "role": "player",
+                    "area": "Gulberg",
+                },
+            )
+        app.state.engine.dispose()
+
+    assert response.status_code == 200
+    assert response.json()["whatsapp_sent"] is True
+    assert sent_codes
+    assert waha_request.call_args.args[0] == "https://waha.example/api/sendText"
+    assert waha_request.call_args.kwargs["headers"]["X-Api-Key"] == "test-waha-key"
+    assert waha_request.call_args.kwargs["json"]["session"] == "test-session"
+    assert waha_request.call_args.kwargs["json"]["chatId"] == "923001234567@c.us"
+    assert sent_codes[-1] in waha_request.call_args.kwargs["json"]["text"]
+
+
+def test_resending_signup_otp_sends_email_and_whatsapp_again():
+    settings = Settings(
+        whatsapp_otp_enabled=True,
+        waha_base_url="http://waha.test",
+        waha_api_key="test-waha-key",
+    )
+    upstream = httpx.Response(
+        200,
+        request=httpx.Request("POST", "http://waha.test/api/sendText"),
+    )
+    sent_codes: list[str] = []
+    with patch("backend.main.Settings", return_value=settings), patch(
+        "backend.main.httpx.post", return_value=upstream
+    ) as waha_request:
+        app = create_app(
+            database_url="sqlite://",
+            jwt_secret_key="test-signing-key-with-at-least-thirty-two-characters",
+            email_sender=lambda _email, _name, code: sent_codes.append(code),
+        )
+        with TestClient(app) as client:
+            registration = client.post(
+                "/api/auth/register",
+                json={
+                    "name": "Test Gamer",
+                    "email": "waha-resend@example.test",
+                    "phone": "+923001234567",
+                    "password": "SecurePass123",
+                    "role": "player",
+                    "area": "Gulberg",
+                },
+            )
+            with app.state.engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "UPDATE otp_challenges SET last_sent_at = '2000-01-01 00:00:00' "
+                        "WHERE id = :challenge_id"
+                    ),
+                    {"challenge_id": registration.json()["challenge_id"]},
+                )
+            resent = client.post(
+                "/api/auth/resend",
+                json={"challenge_id": registration.json()["challenge_id"]},
+            )
+        app.state.engine.dispose()
+
+    assert registration.status_code == 200
+    assert resent.status_code == 200
+    assert registration.json()["whatsapp_sent"] is True
+    assert resent.json()["whatsapp_sent"] is True
+    assert len(sent_codes) == 2
+    assert waha_request.call_count == 2
+    assert sent_codes[-1] in waha_request.call_args.kwargs["json"]["text"]
+
+
+def test_waha_unavailable_does_not_break_email_signup(caplog):
+    settings = Settings(
+        whatsapp_otp_enabled=True,
+        waha_base_url="http://waha.test",
+        waha_api_key="test-waha-key",
+    )
+    sent_codes: list[str] = []
+    with patch("backend.main.Settings", return_value=settings), patch(
+        "backend.main.httpx.post", side_effect=httpx.ConnectError("offline")
+    ):
+        app = create_app(
+            database_url="sqlite://",
+            jwt_secret_key="test-signing-key-with-at-least-thirty-two-characters",
+            email_sender=lambda _email, _name, code: sent_codes.append(code),
+        )
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/auth/register",
+                json={
+                    "name": "Test Gamer",
+                    "email": "waha-offline@example.test",
+                    "phone": "+923001234567",
+                    "password": "SecurePass123",
+                    "role": "player",
+                    "area": "Gulberg",
+                },
+            )
+        app.state.engine.dispose()
+
+    assert response.status_code == 200
+    assert response.json()["whatsapp_sent"] is False
+    assert sent_codes
+    assert "WAHA WhatsApp OTP request failed" in caplog.text
 
 
 def test_player_can_update_profile_and_avatar(api):
@@ -395,6 +562,39 @@ def test_remember_me_trusts_browser_after_first_otp(api, role, email):
     assert len(sent_codes) == sent_count + 1
 
 
+def test_email_only_existing_user_can_login_and_trust_device(api):
+    client, sent_codes = api
+    email = "legacy-no-phone@example.test"
+    register_user(client, sent_codes, email)
+    with client.app.state.engine.begin() as connection:
+        connection.execute(
+            text("UPDATE users SET phone = NULL WHERE email = :email"),
+            {"email": email},
+        )
+
+    login_payload = {
+        "email": email,
+        "password": "SecurePass123",
+        "role": "player",
+        "remember": True,
+    }
+    challenge = client.post("/api/auth/login", json=login_payload)
+    assert challenge.status_code == 200
+    assert challenge.json()["challenge_id"]
+    assert sent_codes[-1]
+
+    verified = client.post(
+        "/api/auth/verify",
+        json={"challenge_id": challenge.json()["challenge_id"], "code": sent_codes[-1]},
+    )
+    assert verified.status_code == 200
+    assert "rh_trusted_device=" in verified.headers["set-cookie"]
+    remembered = client.post("/api/auth/login", json=login_payload)
+    assert remembered.status_code == 200
+    assert remembered.json()["remember"] is True
+    assert "challenge_id" not in remembered.json()
+
+
 def test_password_change_revokes_trusted_device(api):
     client, sent_codes = api
     email = "remember-revoke@example.test"
@@ -642,6 +842,33 @@ def test_user_token_version_migration_preserves_existing_users(tmp_path):
     engine.dispose()
 
 
+def test_user_phone_migration_preserves_existing_signup_data(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'legacy-phone.db'}")
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL)"))
+        connection.execute(text("INSERT INTO users (id, name) VALUES (1, 'Existing Gamer')"))
+        connection.execute(
+            text("CREATE TABLE otp_challenges (id VARCHAR(36) PRIMARY KEY, email VARCHAR(254) NOT NULL)")
+        )
+        connection.execute(
+            text("INSERT INTO otp_challenges (id, email) VALUES ('legacy-challenge', 'legacy@example.test')")
+        )
+
+    migrate_user_phone_schema(engine)
+    migrate_user_phone_schema(engine)
+
+    assert "phone" in {column["name"] for column in inspect(engine).get_columns("users")}
+    assert "phone" in {
+        column["name"] for column in inspect(engine).get_columns("otp_challenges")
+    }
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT phone FROM users WHERE id = 1")) is None
+        assert connection.scalar(
+            text("SELECT phone FROM otp_challenges WHERE id = 'legacy-challenge'")
+        ) is None
+    engine.dispose()
+
+
 def test_emailjs_server_side_block_returns_actionable_message():
     settings = Settings(
         emailjs_service_id="service_test",
@@ -670,6 +897,7 @@ def test_emailjs_server_side_block_returns_actionable_message():
                 json={
                     "name": "Test Gamer",
                     "email": "emailjs@example.test",
+                    "phone": "+923001234567",
                     "password": "SecurePass123",
                     "role": "player",
                     "area": "Gulberg",
@@ -707,6 +935,7 @@ def test_emailjs_private_key_is_sent_as_access_token():
                 json={
                     "name": "Test Gamer",
                     "email": "emailjs-success@example.test",
+                    "phone": "+923001234567",
                     "password": "SecurePass123",
                     "role": "player",
                     "area": "Gulberg",
@@ -737,6 +966,7 @@ def test_server_side_email_requires_private_key():
                 json={
                     "name": "Test Gamer",
                     "email": "missing-key@example.test",
+                    "phone": "+923001234567",
                     "password": "SecurePass123",
                     "role": "player",
                     "area": "Gulberg",

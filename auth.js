@@ -1,4 +1,4 @@
-/* Login and sign-up use the FastAPI authentication and email-verification endpoints. */
+/* Login and sign-up use the FastAPI authentication and OTP verification endpoints. */
 const OTP_KEY = 'rh_pending_verification';
 const RESEND_SECS = 30;
 const $ = id => document.getElementById(id);
@@ -48,7 +48,11 @@ function startCooldown(seconds = RESEND_SECS) {
 
 function showVerify(challenge) {
     card.classList.add('verifying');
-    $('verify-email').textContent = challenge.email;
+    $('verify-subtitle').textContent = challenge.isSignup
+        ? challenge.whatsappSent
+            ? `Enter the 6-digit code sent to ${challenge.email} by email and WhatsApp.`
+            : `Enter the 6-digit code sent to ${challenge.email} by email. WhatsApp delivery is unavailable.`
+        : `Enter the 6-digit code sent to ${challenge.email}.`;
     $('verify-input').value = '';
     setMsg($('verify-message'), '');
     startCooldown();
@@ -86,7 +90,7 @@ $('login-form').addEventListener('submit', async event => {
         );
         if (loginResult.user) return goDashboard(loginResult.user);
         const challenge = loginResult;
-        const pending = { challengeId: challenge.challenge_id, email: challenge.email };
+        const pending = { challengeId: challenge.challenge_id, email: challenge.email, isSignup: false };
         setPending(pending);
         form.password.value = '';
         setMsg(message, '');
@@ -118,11 +122,17 @@ $('register-form').addEventListener('submit', async event => {
         const registration = {
             name,
             email,
+            phone: form.phone.value.trim(),
             password
         };
         if (role === 'player') registration.area = $('reg-area').value;
         const challenge = await RH.startRegistration(registration, role);
-        const pending = { challengeId: challenge.challenge_id, email: challenge.email };
+        const pending = {
+            challengeId: challenge.challenge_id,
+            email: challenge.email,
+            isSignup: true,
+            whatsappSent: challenge.whatsapp_sent
+        };
         setPending(pending);
         form.password.value = '';
         form['confirm-password'].value = '';
@@ -141,7 +151,7 @@ $('verify-form').addEventListener('submit', async event => {
     const message = $('verify-message');
     const code = $('verify-input').value.trim();
     const pending = getPending();
-    if (!/^\d{6}$/.test(code)) return setMsg(message, 'Enter the 6-digit code from your email.', 'error');
+    if (!/^\d{6}$/.test(code)) return setMsg(message, 'Enter the 6-digit verification code you received.', 'error');
     if (!pending) return setMsg(message, 'Your verification session expired. Please start again.', 'error');
 
     button.disabled = true;
@@ -169,8 +179,15 @@ $('resend-btn').addEventListener('click', async () => {
     try {
         const result = await RH.resendCode(pending.challengeId);
         pending.email = result.email;
+        if (pending.isSignup) pending.whatsappSent = result.whatsapp_sent;
         setPending(pending);
-        setMsg(message, 'A new code was sent.', 'success');
+        setMsg(
+            message,
+            pending.isSignup && !pending.whatsappSent
+                ? 'A new code was sent by email; WhatsApp delivery is unavailable.'
+                : 'A new code was sent.',
+            'success'
+        );
         startCooldown();
     } catch (error) {
         setMsg(message, error.message, 'error');

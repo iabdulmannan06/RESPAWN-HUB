@@ -89,11 +89,11 @@ const RH = (() => {
             }
             return result;
         },
-        async startRegistration(data, role) {
+        async startRegistration({ name, email, phone, password, area }, role) {
             return request('/auth/register', {
                 method: 'POST',
                 auth: false,
-                body: { ...data, role }
+                body: { name, email, phone, password, area, role }
             });
         },
         async verifyCode(challengeId, code) {

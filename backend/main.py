@@ -125,6 +125,10 @@ class Settings(BaseSettings):
     emailjs_template_id: str = ""
     emailjs_public_key: str = ""
     emailjs_private_key: str = ""
+    whatsapp_otp_enabled: bool = False
+    waha_base_url: str = "http://localhost:3000"
+    waha_api_key: str = ""
+    waha_session: str = "default"
     cors_origins: str = "http://localhost:5500,http://127.0.0.1:5500"
 
 
@@ -141,6 +145,7 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(10), nullable=False)
     area: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
     avatar_data: Mapped[str | None] = mapped_column(Text, nullable=True)
     token_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
@@ -208,6 +213,7 @@ class OtpChallenge(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     purpose: Mapped[str] = mapped_column(String(10), nullable=False)
     email: Mapped[str] = mapped_column(String(254), index=True, nullable=False)
+    phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
     name: Mapped[str] = mapped_column(String(40), nullable=False)
     role: Mapped[str] = mapped_column(String(10), nullable=False)
     area: Mapped[str | None] = mapped_column(String(40), nullable=True)
@@ -271,6 +277,7 @@ class LoginStart(BaseModel):
 class RegistrationStart(BaseModel):
     name: str = Field(min_length=2, max_length=40)
     email: str
+    phone: str = Field(max_length=32)
     password: str = Field(min_length=8, max_length=128)
     role: Literal["player", "admin"]
     area: str | None = None
@@ -289,6 +296,14 @@ class RegistrationStart(BaseModel):
         normalized = value.strip().lower()
         if not valid_email(normalized):
             raise ValueError("Enter a valid email address.")
+        return normalized
+
+    @field_validator("phone")
+    @classmethod
+    def normalize_phone(cls, value: str) -> str:
+        normalized = re.sub(r"[\s-]", "", value)
+        if not re.fullmatch(r"\+[1-9]\d{7,14}", normalized):
+            raise ValueError("Enter a phone number in international format, e.g. +923001234567.")
         return normalized
 
     @field_validator("password")
@@ -596,6 +611,34 @@ def create_app(
                 detail="Could not reach EmailJS. Check the server's internet connection and try again.",
             ) from error
 
+    def send_whatsapp_otp(phone: str, otp_code: str, name: str) -> bool:
+        if not settings.whatsapp_otp_enabled:
+            return False
+        if not settings.waha_api_key:
+            LOGGER.error("WAHA OTP delivery is enabled but WAHA_API_KEY is not configured.")
+            return False
+        try:
+            response = httpx.post(
+                f"{settings.waha_base_url.rstrip('/')}/api/sendText",
+                headers={"X-Api-Key": settings.waha_api_key},
+                json={
+                    "session": settings.waha_session,
+                    "chatId": f"{phone.removeprefix('+')}@c.us",
+                    "text": (
+                        f"Hi {name}, your Respawn Hub verification code is {otp_code}. "
+                        "It expires in 5 minutes."
+                    ),
+                },
+                timeout=15,
+            )
+            response.raise_for_status()
+            return True
+        except httpx.HTTPStatusError as error:
+            LOGGER.error("WAHA rejected WhatsApp OTP delivery with HTTP %s.", error.response.status_code)
+        except httpx.RequestError as error:
+            LOGGER.error("WAHA WhatsApp OTP request failed: %s", type(error).__name__)
+        return False
+
     deliver_email = email_sender or send_otp_email
     bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -609,6 +652,7 @@ def create_app(
         migrate_owner_arena_schema(engine)
         migrate_user_avatar_schema(engine)
         migrate_user_token_version_schema(engine)
+        migrate_user_phone_schema(engine)
         seed_database(session_factory)
         yield
 
@@ -668,10 +712,11 @@ def create_app(
         name: str,
         role: str,
         area: str | None,
+        phone: str | None,
         password_hash: str | None,
         user_id: int | None,
         remember: bool,
-    ) -> OtpChallenge:
+    ) -> tuple[OtpChallenge, bool]:
         for old in db.scalars(
             select(OtpChallenge).where(OtpChallenge.email == email, OtpChallenge.purpose == purpose)
         ):
@@ -682,6 +727,7 @@ def create_app(
             id=str(uuid.uuid4()),
             purpose=purpose,
             email=email,
+            phone=phone,
             name=name,
             role=role,
             area=area,
@@ -702,7 +748,8 @@ def create_app(
             db.delete(challenge)
             db.commit()
             raise
-        return challenge
+        whatsapp_sent = purpose == "register" and bool(phone) and send_whatsapp_otp(phone, code, name)
+        return challenge, whatsapp_sent
 
     def make_token(user: User, remember: bool) -> str:
         lifetime = timedelta(days=7) if remember else timedelta(minutes=30)
@@ -781,13 +828,14 @@ def create_app(
             request.cookies.get(TRUSTED_DEVICE_COOKIE),
         ):
             return auth_result(user, remember=True)
-        challenge = create_challenge(
+        challenge, _ = create_challenge(
             db,
             purpose="login",
             email=user.email,
             name=user.name,
             role=user.role,
             area=user.area,
+            phone=None,
             password_hash=None,
             user_id=user.id,
             remember=payload.remember,
@@ -804,18 +852,23 @@ def create_app(
         if payload.role == "player" and payload.area not in AREAS:
             raise HTTPException(status_code=422, detail="Choose your area.")
         password_hash = PASSWORD_HASHER.hash(payload.password)
-        challenge = create_challenge(
+        challenge, whatsapp_sent = create_challenge(
             db,
             purpose="register",
             email=payload.email,
             name=payload.name,
             role=payload.role,
             area=payload.area if payload.role == "player" else None,
+            phone=payload.phone,
             password_hash=password_hash,
             user_id=None,
             remember=False,
         )
-        return {"challenge_id": challenge.id, "email": mask_email(payload.email)}
+        return {
+            "challenge_id": challenge.id,
+            "email": mask_email(payload.email),
+            "whatsapp_sent": whatsapp_sent,
+        }
 
     @app.post("/api/auth/resend")
     def resend_code(payload: ResendCodeInput, db: Session = Depends(get_db)):
@@ -831,13 +884,18 @@ def create_app(
         code = f"{secrets.randbelow(1_000_000):06d}"
         salt = secrets.token_hex(8)
         deliver_email(challenge.email, challenge.name, code)
+        whatsapp_sent = (
+            challenge.purpose == "register"
+            and bool(challenge.phone)
+            and send_whatsapp_otp(challenge.phone, code, challenge.name)
+        )
         challenge.code_salt = salt
         challenge.code_hash = hashlib.sha256(f"{salt}:{code}".encode()).hexdigest()
         challenge.expires_at = utcnow() + OTP_LIFETIME
         challenge.last_sent_at = utcnow()
         challenge.tries = 0
         db.commit()
-        return {"email": mask_email(challenge.email)}
+        return {"email": mask_email(challenge.email), "whatsapp_sent": whatsapp_sent}
 
     @app.post("/api/auth/verify", response_model=TokenOut)
     def verify_code(
@@ -883,6 +941,7 @@ def create_app(
                 password_hash=challenge.password_hash or "",
                 role=challenge.role,
                 area=challenge.area,
+                phone=challenge.phone,
             )
             db.add(user)
             try:
@@ -1466,6 +1525,23 @@ def migrate_user_token_version_schema(engine) -> None:
         connection.execute(
             text("ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0")
         )
+
+
+def migrate_user_phone_schema(engine) -> None:
+    if engine.dialect.name not in {"sqlite", "mysql", "postgresql"}:
+        raise RuntimeError(f"User phone migration does not support {engine.dialect.name}.")
+
+    tables = {
+        "users": {column["name"] for column in inspect(engine).get_columns("users")},
+        "otp_challenges": {
+            column["name"] for column in inspect(engine).get_columns("otp_challenges")
+        },
+    }
+    with engine.begin() as connection:
+        if "phone" not in tables["users"]:
+            connection.execute(text("ALTER TABLE users ADD COLUMN phone VARCHAR(20) NULL"))
+        if "phone" not in tables["otp_challenges"]:
+            connection.execute(text("ALTER TABLE otp_challenges ADD COLUMN phone VARCHAR(20) NULL"))
 
 
 def seed_database(session_factory) -> None:

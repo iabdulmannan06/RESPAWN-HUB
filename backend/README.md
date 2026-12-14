@@ -9,7 +9,7 @@ Vercel supports this FastAPI app through its Python runtime. The root `pyproject
 Vercel Hobby is free for personal or non-commercial projects only. It has monthly usage limits, and deployments may be paused if those limits are exceeded; check Vercel's current terms and limits before using it.
 
 1. Push the project to GitHub and import the repository into [Vercel](https://vercel.com/).
-2. In the Vercel project settings, add `DATABASE_URL` using the Neon pooled connection string. Add `JWT_SECRET_KEY` with a random value of at least 32 characters, plus `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, and `EMAILJS_PRIVATE_KEY` for OTP email delivery.
+2. In the Vercel project settings, add `DATABASE_URL` using the Neon pooled connection string. Add `JWT_SECRET_KEY` with a random value of at least 32 characters, plus `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, and `EMAILJS_PRIVATE_KEY` for OTP email delivery. To enable WhatsApp signup OTPs, also set `WHATSAPP_OTP_ENABLED=true`, `WAHA_BASE_URL` to a WAHA instance reachable by the API, `WAHA_API_KEY`, and `WAHA_SESSION`.
 3. Keep all credentials in the host's environment settings, not in Git. Local secrets belong in `backend/.env`, which is ignored by `.gitignore`.
 4. Deploy and open `/api/health` on the Vercel URL to verify the database connection.
 
@@ -26,6 +26,8 @@ Neon's free database has a 1 GB limit and scales down when idle. These limits ma
 2. Copy `backend\.env.example` to `backend\.env`. Update `DATABASE_URL` with your MySQL username and password. For a quick local run without MySQL credentials, use `DATABASE_URL=sqlite:///C:/Users/YourName/RespawnHub/backend/respawn_hub.db` instead. Replace `JWT_SECRET_KEY` with a random value of at least 32 characters. The EmailJS identifiers are the existing project settings; update them if your EmailJS account uses different values.
 
    For OTP email delivery, set `EMAILJS_PRIVATE_KEY` in `backend\.env` (EmailJS Dashboard → Account → General, under API keys), then enable **Server-side** in API Settings. The backend sends this key as EmailJS's `accessToken`. Never commit or share the private key.
+
+   Optional signup WhatsApp delivery uses a WAHA instance reachable by this API, with an authenticated WAHA session. Set `WHATSAPP_OTP_ENABLED=true`, `WAHA_BASE_URL`, `WAHA_API_KEY`, and `WAHA_SESSION` in `backend\.env`; keep the WAHA API key server-side. The default WAHA URL (`http://localhost:3000`) is suitable only when WAHA is reachable on the same host. WAHA outages are logged and do not block signup email delivery. Login OTP and trusted-device behavior remain email-based.
 
    URL-encode special characters in the MySQL password when placing it in `DATABASE_URL`.
 
